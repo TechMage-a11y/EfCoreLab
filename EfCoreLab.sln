@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+# Visual Studio Version 18
+VisualStudioVersion = 18.13.12503.80 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
@@ -16,6 +16,11 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EfCoreLab.Data", "src\EfCoreLab.Data\EfCoreLab.Data.csproj", "{AA1A0E39-864B-45CC-9135-49179D08F7D2}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EfCoreLab.Console", "src\EfCoreLab.Console\EfCoreLab.Console.csproj", "{4CA1E56D-222F-4ADD-9969-0EC56784111D}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Элементы решения", "Элементы решения", "{4C045817-0837-4C72-9C28-8867680EAD6F}"
+	ProjectSection(SolutionItems) = preProject
+		appsettings.json = appsettings.json
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -97,5 +102,8 @@ Global
 		{A5A24329-A5B7-410B-A80D-25DB4837D727} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{AA1A0E39-864B-45CC-9135-49179D08F7D2} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{4CA1E56D-222F-4ADD-9969-0EC56784111D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {644E284B-0F8A-4631-B376-BDC187FFB4F6}
 	EndGlobalSection
 EndGlobal
