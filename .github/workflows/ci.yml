@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  detect:
+    name: Проверка структуры
+    runs-on: ubuntu-latest
+    outputs:
+      has-solution: ${{ steps.check.outputs.has-solution }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        name: Ищу файл решения
+        run: |
+          if [ -f EfCoreLab.sln ]; then
+            echo "has-solution=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-solution=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Проверки пропущены::EfCoreLab.sln не найден. Создайте решение по разделу 6 README."
+          fi
+
+  format:
+    name: Форматирование
+    needs: detect
+    if: needs.detect.outputs.has-solution == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Восстановление пакетов
+        run: dotnet restore EfCoreLab.sln
+      - name: Проверка форматирования
+        run: dotnet format EfCoreLab.sln --verify-no-changes --no-restore --verbosity minimal
+
+  test:
+    name: Тесты
+    needs: [detect, format]
+    if: needs.detect.outputs.has-solution == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Восстановление пакетов
+        run: dotnet restore EfCoreLab.sln
+      - name: Сборка
+        run: dotnet build EfCoreLab.sln --no-restore -c Release
+      - name: Unit-тесты
+        if: hashFiles('tests/EfCoreLab.Tests.Unit/*.csproj') != ''
+        run: dotnet test tests/EfCoreLab.Tests.Unit -c Release --no-restore --logger "trx;LogFileName=unit.trx"
+      - name: Интеграционные тесты (Testcontainers)
+        if: hashFiles('tests/EfCoreLab.Tests.Integration/*.csproj') != ''
+        run: dotnet test tests/EfCoreLab.Tests.Integration -c Release --no-restore --logger "trx;LogFileName=integration.trx"
