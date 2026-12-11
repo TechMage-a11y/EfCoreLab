@@ -127,11 +127,17 @@ EfCoreLab.Console  ──►  EfCoreLab.Data  ──►  EfCoreLab.Domain
 EfCoreLab/
 ├─ appsettings.json          конфигурация подключения
 ├─ docker-compose.yml
+├─ global.json               фиксация версии SDK
 ├─ .gitignore                уже в репозитории
 ├─ .gitattributes            уже в репозитории
 ├─ .editorconfig             уже в репозитории
 ├─ README.md
 ├─ EfCoreLab.sln
+├─ .github/workflows/ci.yml  CI: форматирование и тесты
+├─ .config/dotnet-tools.json локальные инструменты (dotnet-ef)
+├─ tests/
+│  ├─ EfCoreLab.Tests.Unit/          unit-тесты модели
+│  └─ EfCoreLab.Tests.Integration/   тесты на Testcontainers
 ├─ docs/
 │  ├─ report.md
 │  ├─ final-schema.sql
@@ -164,14 +170,16 @@ dotnet tool list --global
 
 **Ожидаемо:** SDK ≥ 8.0, Docker отвечает, `docker compose version` печатает v2.x.
 
-### Шаг 5.2. Установить `dotnet-ef`
+### Шаг 5.2. Подготовить `dotnet-ef`
+
+В репозитории лежит локальный манифест инструментов `.config/dotnet-tools.json`: он фиксирует версию `dotnet-ef`. После клонирования достаточно выполнить:
 
 ```powershell
-dotnet tool install --global dotnet-ef
+dotnet tool restore
 dotnet ef --version
 ```
 
-Если инструмент уже установлен, но версия ниже 8 — обновите: `dotnet tool update --global dotnet-ef`.
+`dotnet tool restore` ставит инструмент из манифеста, но версию берёт из репозитория — так у вас и в CI одна версия. Глобальная установка (`dotnet tool install --global dotnet-ef`) не нужна; подробнее — в разделе 19.
 
 > **Теория.** `dotnet ef` — отдельная утилита, а не часть SDK. Она загружает вашу сборку, находит `DbContext`, строит модель в режиме design-time и генерирует код миграций. Поэтому ей нужны пакет `Microsoft.EntityFrameworkCore.Design` в проекте и способ создать `DbContext` без запуска приложения.
 
@@ -262,9 +270,13 @@ dotnet new console  -o src/EfCoreLab.Console -f net8.0
 dotnet sln add src/EfCoreLab.Domain src/EfCoreLab.Data src/EfCoreLab.Console
 dotnet add src/EfCoreLab.Data reference src/EfCoreLab.Domain
 dotnet add src/EfCoreLab.Console reference src/EfCoreLab.Data
+
+dotnet sln add tests/EfCoreLab.Tests.Unit tests/EfCoreLab.Tests.Integration
 ```
 
 Удалите шаблонные `Class1.cs` из обоих classlib-проектов.
+
+Каркасы тестов уже лежат в `tests/` и ссылаются на `src/EfCoreLab.Data`, поэтому в решение они добавляются после создания src-проектов. До этого шага тестовые проекты не собираются — это ожидаемо.
 
 ### Шаг 6.6. Установить пакеты
 
@@ -1774,6 +1786,97 @@ git push
 
 ---
 
+## 18. Тесты и CI
+
+### 18.1 Зачем тестировать модель
+
+Конфигурация EF Core почти не проверяется компилятором: забытый `HasPrecision` или неверный `OnDelete` собираются без ошибок и проявляются только в схеме или в рантайме. Поэтому проверки делятся на два уровня:
+
+- **unit-тесты** читают метаданные модели без подключения к БД: длина, точность, тип ключа, имя колонки, конвертация;
+- **интеграционные тесты** поднимают настоящий PostgreSQL и проверяют ограничения: уникальность, check, каскады, коды SQLSTATE.
+
+Каркасы обоих проектов уже лежат в `tests/`.
+
+### 18.2 Unit-тесты
+
+`tests/EfCoreLab.Tests.Unit` не обращается к серверу: контекст создаётся с любым валидным адресом, а `db.Model` строится локально.
+
+```csharp
+[Fact]
+public void Enrollment_has_composite_primary_key()
+{
+    using var db = CreateContext();
+    var key = db.Model.FindEntityType(typeof(Enrollment))!.FindPrimaryKey()!;
+
+    Assert.Equal(
+        new[] { nameof(Enrollment.StudentId), nameof(Enrollment.CourseId) },
+        key.Properties.Select(p => p.Name).ToArray());
+}
+```
+
+```powershell
+dotnet test tests/EfCoreLab.Tests.Unit
+```
+
+### 18.3 Интеграционные тесты на Testcontainers
+
+`tests/EfCoreLab.Tests.Integration` использует `Testcontainers.PostgreSql`: контейнер `postgres:16-alpine` поднимается один раз на всю коллекцию тестов, миграции применяются в фикстуре, после прогона контейнер удаляется.
+
+```csharp
+public sealed class PostgresFixture : IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
+        .WithImage("postgres:16-alpine")
+        .Build();
+
+    public async Task InitializeAsync()
+    {
+        await _container.StartAsync();
+
+        Options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(_container.GetConnectionString())
+            .Options;
+
+        await using var db = new AppDbContext(Options);
+        await db.Database.MigrateAsync();
+    }
+}
+```
+
+```powershell
+dotnet test tests/EfCoreLab.Tests.Integration
+```
+
+Локальный контейнер из `docker-compose.yml` этим тестам не нужен: Testcontainers поднимает свой. Требуется только запущенный Docker; первый запуск скачивает образ.
+
+Тесты проверяют `SqlState`: `23505` (уникальность), `23514` (check), `23503` (внешний ключ).
+
+Каркасные тесты опираются на seed-данные из раздела 10 (записи `1/1` и `2/2`); если вы изменили seed — поправьте тесты.
+
+### 18.4 Проверки в GitHub Actions
+
+Файл `.github/workflows/ci.yml` запускается на `pull_request` в `main` и на `push` в `main`:
+
+| Задача | Что делает |
+|---|---|
+| `detect` | проверяет, что в корне есть `EfCoreLab.sln`; если нет — остальные задачи пропускаются с пояснением |
+| `format` | `dotnet format EfCoreLab.sln --verify-no-changes` |
+| `test` | сборка решения, unit-тесты, интеграционные тесты |
+
+Результат виден во вкладке **Checks** pull request. Если включена защита ветки, красный статус блокирует слияние.
+
+Повторить проверки локально:
+
+```powershell
+dotnet format EfCoreLab.sln --verify-no-changes
+dotnet test tests/EfCoreLab.Tests.Unit
+dotnet test tests/EfCoreLab.Tests.Integration
+```
+
+Требования к структуре: `EfCoreLab.sln` в корне, тестовые проекты по путям `tests/EfCoreLab.Tests.Unit` и `tests/EfCoreLab.Tests.Integration`, оба добавлены в решение (шаг 6.5). `global.json` фиксирует версию SDK, чтобы `dotnet format` не менял поведение между прогонами; CI ставит `8.0.x`.
+
+---
+
 ## Как сдать работу
 
 1. Форк этого репозитория (**Fork**).
@@ -1781,4 +1884,74 @@ git push
 3. Выполнить этапы 1–6, заполнить `docs/report.md`.
 4. Коммиты по смыслу, push в свой форк.
 5. **Pull request** в этот репозиторий, ветка `main` (§15): заголовок с ФИО и группой, заполненное описание, чек-лист.
+
+---
+
+## 19. Локальные инструменты и централизованное управление версиями
+
+### 19.1 `dotnet-tools.json`
+
+Глобальный `dotnet tool install -g dotnet-ef` ставит инструмент в профиль пользователя: версия у каждого своя и в репозитории не видна. Локальный манифест фиксирует её в коде и делает окружение воспроизводимым.
+
+Файл уже есть в репозитории: `.config/dotnet-tools.json`.
+
+```json
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "dotnet-ef": {
+      "version": "8.0.11",
+      "commands": ["dotnet-ef"]
+    }
+  }
+}
+```
+
+```powershell
+dotnet tool restore           # после клонирования
+dotnet ef --version           # версия из манифеста
+dotnet tool update dotnet-ef  # осознанное обновление
+```
+
+Создать манифест с нуля:
+
+```powershell
+dotnet new tool-manifest
+dotnet tool install dotnet-ef --version 8.0.*
+```
+
+Так локальная машина и CI используют одну версию `dotnet-ef`; после `dotnet tool restore` глобальная установка не нужна.
+
+### 19.2 CPM: `Directory.Packages.props`
+
+По умолчанию версия пакета указывается в каждом `.csproj`. При шести проектах это шесть мест, и `Npgsql` легко получить двух версий. CPM (Central Package Management) переносит версии в один файл.
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11" />
+    <PackageVersion Include="xunit" Version="2.9.2" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="3.10.0" />
+  </ItemGroup>
+</Project>
+```
+
+В проектах версия убирается:
+
+```xml
+<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+```
+
+Что меняется:
+
+- `dotnet add package X --version Y` перестаёт приниматься: версия задаётся только в `Directory.Packages.props`;
+- повышение версии — одна строка вместо правки всех проектов;
+- транзитивные зависимости по-прежнему разрешаются NuGet.
+
+В этой лабораторной CPM **не включён**: шаг 6.6 задаёт версии явно, чтобы студент видел, откуда берётся каждая зависимость. Включать его стоит в командном проекте, где проектов больше трёх и версии нужно синхронизировать.
 
