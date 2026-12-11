@@ -35,17 +35,22 @@ namespace EfCoreLab.Data.Migrations
 
                     b.Property<string>("Slug")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ParentId");
 
-                    b.ToTable("Categories");
+                    b.ToTable("Categories", t =>
+                        {
+                            t.HasComment("Иерархический справочник категорий курсов");
+                        });
                 });
 
             modelBuilder.Entity("EfCoreLab.Domain.Course", b =>
@@ -61,10 +66,12 @@ namespace EfCoreLab.Data.Migrations
 
                     b.Property<string>("Code")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("Description")
-                        .HasColumnType("text");
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
@@ -77,10 +84,12 @@ namespace EfCoreLab.Data.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasColumnType("numeric");
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)");
 
                     b.HasKey("Id");
 
@@ -106,7 +115,8 @@ namespace EfCoreLab.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal?>("FinalGrade")
-                        .HasColumnType("numeric");
+                        .HasPrecision(3, 2)
+                        .HasColumnType("numeric(3,2)");
 
                     b.Property<byte>("Progress")
                         .HasColumnType("smallint");
@@ -136,13 +146,18 @@ namespace EfCoreLab.Data.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<string>("FullName")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Email" }, "UX_Students_Email")
+                        .IsUnique();
 
                     b.ToTable("Students");
                 });
@@ -156,10 +171,12 @@ namespace EfCoreLab.Data.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Bio")
-                        .HasColumnType("text");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("City")
-                        .HasColumnType("text");
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<int>("StudentId")
                         .HasColumnType("integer");
@@ -182,16 +199,21 @@ namespace EfCoreLab.Data.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<string>("FullName")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<DateOnly>("HiredOn")
                         .HasColumnType("date");
 
                     b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Email" }, "UX_Teachers_Email")
+                        .IsUnique();
 
                     b.ToTable("Teachers");
                 });
