@@ -148,3 +148,12 @@ VALUES ('20261213094018_FinalSchema', '8.0.11');
 
 COMMIT;
 
+START TRANSACTION;
+
+ALTER TABLE "Courses" ADD "TitleUpper" character varying(120) GENERATED ALWAYS AS (upper("Title")) STORED NOT NULL;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261213112710_AddCourseTitleUpper', '8.0.11');
+
+COMMIT;
+

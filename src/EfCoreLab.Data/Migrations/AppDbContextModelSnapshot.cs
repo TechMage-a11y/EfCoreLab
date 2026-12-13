@@ -116,6 +116,13 @@ namespace EfCoreLab.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("TitleUpper")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasComputedColumnSql("upper(\"Title\")", true);
+
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(12, 4)
                         .HasColumnType("numeric(12,4)");
