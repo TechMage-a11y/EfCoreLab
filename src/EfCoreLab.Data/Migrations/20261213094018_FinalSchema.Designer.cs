@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace EfCoreLab.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261211065158_Step2_Annotations")]
-    partial class Step2_Annotations
+    [Migration("20261213094018_FinalSchema")]
+    partial class FinalSchema
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -50,9 +50,34 @@ namespace EfCoreLab.Data.Migrations
 
                     b.HasIndex("ParentId");
 
-                    b.ToTable("Categories", t =>
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Categories_Slug");
+
+                    b.ToTable("Categories", null, t =>
                         {
-                            t.HasComment("Иерархический справочник категорий курсов");
+                            t.HasComment("Иерархический справочник категорий");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Slug = "dev",
+                            Title = "Программирование"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            ParentId = 1,
+                            Slug = "db",
+                            Title = "Базы данных"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Slug = "analytics",
+                            Title = "Аналитика"
                         });
                 });
 
@@ -77,18 +102,22 @@ namespace EfCoreLab.Data.Migrations
                         .HasColumnType("character varying(2000)");
 
                     b.Property<bool>("IsArchived")
-                        .HasColumnType("boolean");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<int>("TeacherId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(12, 4)
@@ -96,44 +125,107 @@ namespace EfCoreLab.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId");
+                    b.HasAlternateKey("Code")
+                        .HasName("AK_Courses_Code");
 
                     b.HasIndex("TeacherId");
 
-                    b.ToTable("Courses");
+                    b.HasIndex("CategoryId", "Status")
+                        .HasDatabaseName("IX_Courses_Category_Status");
+
+                    b.ToTable("Courses", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Courses_UnitPrice", "(\"UnitPrice\") >= 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CategoryId = 1,
+                            Code = "CS-101",
+                            IsArchived = false,
+                            Status = "Published",
+                            TeacherId = 1,
+                            Title = "Основы C#",
+                            UnitPrice = 12000.0000m
+                        },
+                        new
+                        {
+                            Id = 2,
+                            CategoryId = 2,
+                            Code = "DB-201",
+                            IsArchived = false,
+                            Status = "Published",
+                            TeacherId = 1,
+                            Title = "Проектирование БД",
+                            UnitPrice = 15000.0000m
+                        },
+                        new
+                        {
+                            Id = 3,
+                            CategoryId = 3,
+                            Code = "AN-301",
+                            IsArchived = false,
+                            Status = "Draft",
+                            TeacherId = 2,
+                            Title = "Аналитика данных",
+                            UnitPrice = 18000.0000m
+                        });
                 });
 
             modelBuilder.Entity("EfCoreLab.Domain.Enrollment", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<int>("StudentId")
                         .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<int>("CourseId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasDefaultValueSql("now()");
+
                     b.Property<DateTime>("EnrolledAt")
-                        .HasColumnType("timestamp with time zone");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasDefaultValueSql("now()");
 
                     b.Property<decimal?>("FinalGrade")
                         .HasPrecision(3, 2)
                         .HasColumnType("numeric(3,2)");
 
                     b.Property<byte>("Progress")
-                        .HasColumnType("smallint");
+                        .HasColumnType("smallint")
+                        .HasColumnName("progress_percent");
 
-                    b.Property<int>("StudentId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
+                    b.HasKey("StudentId", "CourseId");
 
                     b.HasIndex("CourseId");
 
-                    b.HasIndex("StudentId");
+                    b.ToTable("Enrollments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Enrollments_FinalGrade", "(\"FinalGrade\") IS NULL OR ((\"FinalGrade\") >= 0 AND (\"FinalGrade\") <= 5)");
 
-                    b.ToTable("Enrollments");
+                            t.HasCheckConstraint("CK_Enrollments_Progress", "(\"progress_percent\") BETWEEN 0 AND 100");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            StudentId = 1,
+                            CourseId = 1,
+                            EnrolledAt = new DateTime(2025, 9, 1, 10, 0, 0, 0, DateTimeKind.Utc),
+                            Progress = (byte)40
+                        },
+                        new
+                        {
+                            StudentId = 2,
+                            CourseId = 2,
+                            EnrolledAt = new DateTime(2025, 9, 3, 12, 30, 0, 0, DateTimeKind.Utc),
+                            Progress = (byte)75
+                        });
                 });
 
             modelBuilder.Entity("EfCoreLab.Domain.Student", b =>
@@ -159,19 +251,33 @@ namespace EfCoreLab.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex(new[] { "Email" }, "UX_Students_Email")
-                        .IsUnique();
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Students_Email");
 
-                    b.ToTable("Students");
+                    b.ToTable("Students", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            BirthDate = new DateOnly(2003, 5, 17),
+                            Email = "sidorov@mail.local",
+                            FullName = "Сидоров Пётр"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            BirthDate = new DateOnly(2001, 11, 2),
+                            Email = "kuznetsova@mail.local",
+                            FullName = "Кузнецова Мария"
+                        });
                 });
 
             modelBuilder.Entity("EfCoreLab.Domain.StudentProfile", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<int>("StudentId")
                         .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Bio")
                         .HasMaxLength(1000)
@@ -181,15 +287,9 @@ namespace EfCoreLab.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
-                    b.Property<int>("StudentId")
-                        .HasColumnType("integer");
+                    b.HasKey("StudentId");
 
-                    b.HasKey("Id");
-
-                    b.HasIndex("StudentId")
-                        .IsUnique();
-
-                    b.ToTable("StudentProfiles");
+                    b.ToTable("StudentProfiles", (string)null);
                 });
 
             modelBuilder.Entity("EfCoreLab.Domain.Teacher", b =>
@@ -215,17 +315,35 @@ namespace EfCoreLab.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex(new[] { "Email" }, "UX_Teachers_Email")
-                        .IsUnique();
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Teachers_Email");
 
-                    b.ToTable("Teachers");
+                    b.ToTable("Teachers", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Email = "ivanov@school.local",
+                            FullName = "Иванов Иван Иванович",
+                            HiredOn = new DateOnly(2019, 9, 1)
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Email = "petrova@school.local",
+                            FullName = "Петрова Анна Сергеевна",
+                            HiredOn = new DateOnly(2021, 2, 15)
+                        });
                 });
 
             modelBuilder.Entity("EfCoreLab.Domain.Category", b =>
                 {
                     b.HasOne("EfCoreLab.Domain.Category", "Parent")
                         .WithMany("Children")
-                        .HasForeignKey("ParentId");
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Parent");
                 });
@@ -234,12 +352,13 @@ namespace EfCoreLab.Data.Migrations
                 {
                     b.HasOne("EfCoreLab.Domain.Category", "Category")
                         .WithMany("Courses")
-                        .HasForeignKey("CategoryId");
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("EfCoreLab.Domain.Teacher", "Teacher")
                         .WithMany("Courses")
                         .HasForeignKey("TeacherId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Category");
@@ -275,6 +394,39 @@ namespace EfCoreLab.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("EfCoreLab.Domain.Teacher", b =>
+                {
+                    b.OwnsOne("EfCoreLab.Domain.Address", "Address", b1 =>
+                        {
+                            b1.Property<int>("TeacherId")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("City")
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("Address_City");
+
+                            b1.Property<string>("Street")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("Address_Street");
+
+                            b1.Property<string>("Zip")
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("Address_Zip");
+
+                            b1.HasKey("TeacherId");
+
+                            b1.ToTable("Teachers");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TeacherId");
+                        });
+
+                    b.Navigation("Address");
                 });
 
             modelBuilder.Entity("EfCoreLab.Domain.Category", b =>
