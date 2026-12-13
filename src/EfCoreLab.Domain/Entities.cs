@@ -34,6 +34,7 @@ public class Course
     public int Id { get; set; }
     public string Code { get; set; } = null!;
     public string Title { get; set; } = null!;
+    public string TitleUpper { get; private set; } = null!;
     public string? Description { get; set; }
     public decimal UnitPrice { get; set; }
     public CourseStatus Status { get; set; }

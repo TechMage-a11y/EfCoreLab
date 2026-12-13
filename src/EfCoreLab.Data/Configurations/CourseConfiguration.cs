@@ -39,6 +39,11 @@ public sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
 
         b.HasQueryFilter(c => !c.IsArchived);                              // R11
 
+        b.Property(c => c.Title).HasMaxLength(120).IsRequired();
+        b.Property(c => c.TitleUpper)
+            .HasMaxLength(120)
+            .HasComputedColumnSql("upper(\"Title\")", stored: true);
+
         b.HasData(
             new Course
             {
